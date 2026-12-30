@@ -66,6 +66,10 @@ const {
 const { recordProductSales } = await import('./inventory');
 const { getProductSalesStats } = await import('./stats');
 const { runDailyAlert } = await import('./alerts');
+const { getSettings, saveSettings } = await import('./settings');
+
+const isoDaysFromNow = (n: number) =>
+  new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
@@ -370,6 +374,56 @@ describe('runDailyAlert', () => {
 
     expect(second.sent).toBe(true);
     expect(sentEmails).toHaveLength(2);
+  });
+
+  it('kikapcsolt riasztásnál nem küld emailt', async () => {
+    await seedLowStock();
+    await saveSettings({ alertsEnabled: false, alertsPausedUntil: null });
+
+    const result = await runDailyAlert();
+
+    expect(result.sent).toBe(false);
+    expect(result.paused).toBe(true);
+    expect(sentEmails).toHaveLength(0);
+    // Napló sem keletkezik, különben a visszakapcsolás után a cooldown
+    // elnyomná az első valódi riasztást.
+    expect(await prisma.reorderLog.count()).toBe(0);
+  });
+
+  it('a szünet lejárta után magától visszakapcsol és küld', async () => {
+    await seedLowStock();
+    await saveSettings({ alertsEnabled: false, alertsPausedUntil: isoDaysFromNow(-1) });
+
+    const result = await runDailyAlert();
+
+    expect(result.sent).toBe(true);
+    expect(sentEmails).toHaveLength(1);
+    // A beállítás is visszaáll, hogy a felületen ne tűnjön szünetelőnek.
+    expect((await getSettings()).alertsEnabled).toBe(true);
+    expect((await getSettings()).alertsPausedUntil).toBeNull();
+  });
+
+  it('a szünet utolsó napján még hallgat', async () => {
+    await seedLowStock();
+    await saveSettings({ alertsEnabled: false, alertsPausedUntil: isoDaysFromNow(0) });
+
+    const result = await runDailyAlert();
+
+    expect(result.sent).toBe(false);
+    expect(result.paused).toBe(true);
+    expect((await getSettings()).alertsEnabled).toBe(false);
+  });
+
+  it('szünet alatt a próbafutás kiszámol, de jelzi a szünetet', async () => {
+    await seedLowStock();
+    await saveSettings({ alertsEnabled: false, alertsPausedUntil: null });
+
+    const result = await runDailyAlert({ dryRun: true });
+
+    expect(result.candidates).toBe(1);
+    expect(result.triggeredBy).toHaveLength(1);
+    expect(result.paused).toBe(true);
+    expect(sentEmails).toHaveLength(0);
   });
 
   it('nem küld, ha mindenből van elég', async () => {

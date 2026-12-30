@@ -1,7 +1,7 @@
-import { saveSettingsAction, testAlertAction } from './actions';
-import { SettingsForm, TestAlertButton } from './client-forms';
+import { saveAlertToggleAction, saveSettingsAction, testAlertAction } from './actions';
+import { AlertToggleForm, SettingsForm, TestAlertButton } from './client-forms';
 import { SetupNeeded } from '@/components/setup-needed';
-import { getSettings } from '@/lib/settings';
+import { getSettings, todayIso } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +61,20 @@ export default async function SettingsPage() {
       </div>
 
       <div className="card p-6">
+        <h2 className="mb-1 text-base font-semibold text-slate-900">Napi riasztás</h2>
+        <p className="mb-4 text-sm text-slate-500">
+          Nyaralás vagy ünnepek idejére szüneteltethető, anélkül hogy bármit elveszítenél — a
+          készletlevonás és a számítások közben is futnak.
+        </p>
+        <AlertToggleForm
+          action={saveAlertToggleAction}
+          settings={settings}
+          today={todayIso()}
+        />
+      </div>
+
+      <div className="card p-6">
+        <h2 className="mb-4 text-base font-semibold text-slate-900">Számítási beállítások</h2>
         <SettingsForm action={saveSettingsAction} settings={settings} />
       </div>
 

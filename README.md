@@ -222,6 +222,12 @@ Kipróbálás küldés nélkül — a Beállítások oldal *Riasztás próbafut�
 npm run alert:daily -- --dry-run
 ```
 
+**Szüneteltetés:** a Beállítások oldalon a napi email ki-be kapcsolható — nyaraláshoz,
+ünnepekhez. Megadható egy nap, ameddig a szünet tart; azután a rendszer magától
+visszakapcsolja, hogy egy elfelejtett kapcsoló ne okozzon néma kifogyást. Amíg szünetel,
+az Áttekintés oldal figyelmeztet rá. A készletlevonás, az újraszámolás és a statisztika
+közben is fut — csak a levél marad el.
+
 **Duplikáció elkerülése:** ha egy alapanyagról ment riasztás, a beállított
 riasztás-szünetig (alapból 4 nap) nem szól újra — **kivéve**, ha közben tovább csökkent a
 készlete, vagy ha új alapanyag került a listára. Ilyenkor a teljes aktuális lista megy ki,

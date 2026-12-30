@@ -1,7 +1,7 @@
 import { prisma } from './db';
 import { buildAlertEmail, sendAlertEmail } from './email';
 import { getMaterialsToReorder, recalculate } from './inventory';
-import { getSettings } from './settings';
+import { getSettings, pauseHasExpired, saveSettings } from './settings';
 import { selectAlerts, type LastAlert } from './reorder';
 
 export type DailyAlertResult = {
@@ -13,6 +13,8 @@ export type DailyAlertResult = {
   reason?: string;
   /** Mely alapanyagok váltották ki a küldést */
   triggeredBy: string[];
+  /** Ki van-e kapcsolva a riasztás (szünet miatt sem ment email) */
+  paused?: boolean;
 };
 
 /**
@@ -25,14 +27,38 @@ export type DailyAlertResult = {
 export async function runDailyAlert(options: { dryRun?: boolean } = {}): Promise<DailyAlertResult> {
   const { dryRun = false } = options;
 
+  // Az újraszámolás akkor is lefut, ha a riasztás szünetel: a felületen így
+  // mindig friss számokat lát, csak levelet nem kap.
   await recalculate();
+
+  let settings = await getSettings();
+
+  // A szünet lejárta magától visszakapcsolja a riasztást, hogy ne a felhasználón
+  // múljon az emlékezés — egy elfelejtett kapcsoló néma kifogyást jelentene.
+  if (pauseHasExpired(settings)) {
+    await saveSettings({ alertsEnabled: true, alertsPausedUntil: null });
+    settings = { ...settings, alertsEnabled: true, alertsPausedUntil: null };
+  }
+
+  // Próbafutásnál a szünet ellenére is kiszámoljuk, mi menne ki — így a
+  // Beállítások oldalon szünet alatt is meg lehet nézni az aktuális listát.
+  if (!settings.alertsEnabled && !dryRun) {
+    const until = settings.alertsPausedUntil;
+    return {
+      candidates: (await getMaterialsToReorder()).length,
+      sent: false,
+      paused: true,
+      reason: until
+        ? `A napi riasztás szünetel ${until}-ig, ezért nem ment email.`
+        : 'A napi riasztás ki van kapcsolva, ezért nem ment email.',
+      triggeredBy: [],
+    };
+  }
 
   const candidates = await getMaterialsToReorder();
   if (candidates.length === 0) {
     return { candidates: 0, sent: false, reason: 'Nincs rendelési pont alatti alapanyag.', triggeredBy: [] };
   }
-
-  const settings = await getSettings();
 
   // Alapanyagonként a legutóbbi riasztás — ehhez képest nézzük, csökkent-e a készlet.
   const recentLogs = await prisma.reorderLog.findMany({
@@ -69,7 +95,10 @@ export async function runDailyAlert(options: { dryRun?: boolean } = {}): Promise
     return {
       candidates: candidates.length,
       sent: false,
-      reason: 'Próbafutás (dry run) — email nem ment ki.',
+      paused: !settings.alertsEnabled,
+      reason: settings.alertsEnabled
+        ? 'Próbafutás (dry run) — email nem ment ki.'
+        : 'Próbafutás (dry run). Figyelem: a napi riasztás jelenleg szünetel, tehát élesben sem menne ki email.',
       triggeredBy,
     };
   }

@@ -5,13 +5,15 @@ import { StatusBadge } from '@/components/status-badge';
 import { SubmitButton } from '@/components/submit-button';
 import { getInventoryOverview, type DashboardRow } from '@/lib/inventory';
 import { formatDays, formatQty, formatQtyWithUnit } from '@/lib/format';
+import { getSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   let rows: DashboardRow[];
+  let settings;
   try {
-    rows = await getInventoryOverview();
+    [rows, settings] = await Promise.all([getInventoryOverview(), getSettings()]);
   } catch (error) {
     return <SetupNeeded error={error} />;
   }
@@ -35,6 +37,20 @@ export default async function DashboardPage() {
           </SubmitButton>
         </form>
       </div>
+
+      {!settings.alertsEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+          <p className="text-sm text-amber-900">
+            <span className="font-semibold">A napi riasztó email szünetel.</span>{' '}
+            {settings.alertsPausedUntil
+              ? `${settings.alertsPausedUntil} után magától újraindul.`
+              : 'Amíg vissza nem kapcsolod, nem kapsz értesítést a fogyó alapanyagokról.'}
+          </p>
+          <Link href="/beallitasok" className="btn-secondary shrink-0">
+            Beállítások
+          </Link>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState />
